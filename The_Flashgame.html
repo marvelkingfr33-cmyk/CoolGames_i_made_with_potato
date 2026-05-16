@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Flash: Overdrive Street Fight</title>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background: #050515; touch-action: none; font-family: 'Arial Black', sans-serif; user-select: none; }
+        canvas { display: block; }
+        
+        .dpad { position: absolute; bottom: 20px; left: 20px; display: grid; grid-template-columns: repeat(3, 65px); grid-template-rows: repeat(3, 65px); grid-gap: 8px; z-index: 10; }
+        .btn-dir { background: rgba(255, 255, 0, 0.2); border: 3px solid #ff0; border-radius: 12px; color: #ff0; font-size: 24px; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+        .btn-dir:active { background: rgba(255, 255, 0, 0.5); }
+
+        .action-btns { position: absolute; bottom: 20px; right: 20px; display: grid; grid-template-columns: repeat(2, 85px); grid-gap: 15px; z-index: 10; }
+        .btn-a { width: 85px; height: 85px; border-radius: 50%; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 14px; text-shadow: 1px 1px #000; font-weight: bold; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
+        
+        #btn-slomo { background: rgba(255, 0, 0, 0.6); border: 4px solid #f00; }
+        #btn-attack { background: rgba(255, 200, 0, 0.6); border: 4px solid #ff0; color: #000; text-shadow: none; }
+        #btn-shoot { background: rgba(0, 150, 255, 0.6); border: 4px solid #09f; }
+        #btn-tornado { background: rgba(200, 0, 255, 0.2); border: 4px solid #c0f; color: #c0f; opacity: 0.4; }
+        
+        #ui-container { position: absolute; top: 15px; left: 15px; color: yellow; font-size: 16px; text-shadow: 2px 2px #f00; pointer-events: none; z-index: 10; display: flex; flex-direction: column; gap: 5px; }
+        .bar { width: 180px; height: 12px; background: #222; border: 2px solid #ff0; border-radius: 5px; overflow: hidden; }
+        .bar-fill { height: 100%; width: 0%; background: #c0f; }
+        #hearts { font-size: 24px; color: #ff3333; text-shadow: 1px 1px #000; }
+        #boss-ui { display: none; width: 300px; margin-top: 10px; }
+        #boss-bar { width: 100%; height: 15px; background: #222; border: 2px solid red; }
+        #boss-fill { height: 100%; width: 100%; background: red; }
+
+        #gameover-screen { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 20; flex-direction: column; align-items: center; justify-content: center; color: white; text-align: center; }
+        #gameover-screen h1 { color: #ff0; font-size: 40px; margin-bottom: 5px; text-shadow: 3px 3px black; }
+        #gameover-screen p { color: #ccc; font-size: 18px; font-family: sans-serif; margin-bottom: 25px; }
+        #restart-btn { background: linear-gradient(135deg, #ff0, #ffaa00); border: 3px solid #fff; padding: 15px 35px; font-size: 22px; font-family: 'Arial Black', sans-serif; color: #000; border-radius: 10px; cursor: pointer; box-shadow: 0 0 15px #ff0; transition: transform 0.1s; }
+        #restart-btn:active { transform: scale(0.95); }
+
+        #dialog-box { display: none; position: absolute; bottom: 15%; left: 50%; transform: translateX(-50%); width: 80%; max-width: 600px; background: rgba(0, 0, 0, 0.95); border: 3px solid #f00; padding: 20px; color: #fff; font-size: 22px; text-align: center; font-weight: bold; border-radius: 10px; z-index: 30; box-shadow: 0 0 25px rgba(255, 0, 0, 0.6); }
+        #dialog-speaker { color: #ff0; font-size: 16px; margin-bottom: 5px; text-align: left; letter-spacing: 1px; }
+    </style>
+</head>
+<body>
+
+<div id="ui-container">
+    <div>LEBEN: <span id="hearts">❤❤❤❤•</span></div>
+    <div>BESIEGT: <span id="kill-count">0</span> / 50</div>
+    <div>TORNADO ENERGY:</div>
+    <div class="bar"><div id="tornado-fill" class="bar-fill"></div></div>
+    
+    <div id="boss-ui">
+        <div style="color: red; font-size: 14px;">REVERSE FLASH:</div>
+        <div id="boss-bar"><div id="boss-fill"></div></div>
+    </div>
+</div>
+
+<div id="dialog-box">
+    <div id="dialog-speaker">EOBARD THAWNE:</div>
+    <span id="dialog-text">Das ist noch nicht das Ende, Flash...</span>
+</div>
+
+<div id="gameover-screen">
+    <h1 id="gameover-title">DU BIST GESTORBEN!</h1>
+    <p id="gameover-desc">Reverse Flash hat dich am Boden zerstört...</p>
+    <button id="restart-btn">JETZT NEUSTARTEN</button>
+</div>
+
+<div class="dpad" id="game-dpad">
+    <div></div><div class="btn-dir" id="btn-up">▲</div><div></div>
+    <div class="btn-dir" id="btn-left">◀</div><div></div><div class="btn-dir" id="btn-right">▶</div>
+    <div></div><div class="btn-dir" id="btn-down">▼</div><div></div>
+</div>
+
+<div class="action-btns" id="game-actions">
+    <div class="btn-a" id="btn-slomo">SLOMO<br>AUS</div>
+    <div class="btn-a" id="btn-attack">PUNCH</div>
+    <div class="btn-a" id="btn-shoot">SHOOT</div>
+    <div class="btn-a" id="btn-tornado">TOR-<br>NADO</div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+let timeScale = 1.0;
+let slomoActive = false;
+const keys = {};
+const trails = [];
+let enemies = [];
+const projectiles = [];
+const enemyProjectiles = [];
+const rocks = [];
+let cars = [];
+
+let kills = 0;
+const MAX_ENEMIES = 50;
+
+let bossSpawned = false;
+let bossInstance = null;
+
+let isCutscene = false;
+let cutsceneTimer = 0;
+let cutsceneState = "running"; 
+
+let cameraX = 0;
+let cameraYOffset = 0;
+
+let environment = "street"; 
+let bossAlpha = 1.0;
+let dustParticles = [];
+
+const horizonY = canvas.height * 0.18; 
+const roadHeight = canvas.height - horizonY;
+
+const buildings = [];
+for(let i = 0; i < 60; i++) {
+    buildings.push({
+        x: i * 120,
+        w: 100 + Math.random()*60,
+        h: 150 + Math.random()*200,
+        color: `hsl(240, 20%, ${8 + Math.random()*6}%)`
+    });
+}
+
+class Flash {
+    constructor() {
+        this.w = 50; this.h = 90;
+        this.x = 300; this.y = horizonY + roadHeight / 2;
+        this.vx = 0; this.vy = 0;
+        this.anim = 0;
+        this.facing = 1;      
+        this.lookDir = "side"; 
+        this.punchTimer = 0;
+        this.runDistance = 0; 
+        this.isTornado = false;
+        this.tornadoTimer = 0;
+        this.hp = 5.0; 
+        this.dmgCooldown = 0; 
+
+        this.isDodgeJumping = false;
+        this.dodgeTimer = 0;
+        this.dodgeYOffset = 0;
+    }
+
+    draw() {
+        ctx.save();
+        const scale = 1.2 + ((this.y - horizonY) / roadHeight) * 0.8; 
+        
+        ctx.translate(this.x, this.y + this.dodgeYOffset);
+        let currentFacing = (this.lookDir === "side") ? this.facing : 1;
+        ctx.scale(scale * currentFacing, scale);
+
+        if (this.isDodgeJumping) {
+            let progress = this.dodgeTimer / 30; 
+            ctx.rotate(progress * Math.PI * 2 * -this.facing);
+        }
+
+        if (this.dmgCooldown > 0 && Math.floor(Date.now() / 50) % 2 === 0) {
+            ctx.globalAlpha = 0.4;
+        }
+
+        if (isCutscene && (cutsceneState === "collapsed" || cutsceneState === "gameover")) {
+            ctx.rotate(Math.PI / 2);
+            ctx.translate(0, -15);  
+        }
+
+        if (this.isTornado && !isCutscene) {
+            ctx.fillStyle = "rgba(255, 230, 0, 0.4)";
+            for(let i=0; i<5; i++) {
+                let tw = 90 + Math.sin(Date.now()*0.05 + i)*30;
+                ctx.beginPath(); ctx.ellipse(0, -this.h/2 + (i*20) - 30, tw/(i+1), 15, 0, 0, Math.PI*2); ctx.fill();
+            }
+            ctx.restore();
+            return;
+        }
+
+        const isMoving = (isCutscene && (cutsceneState === "running" || cutsceneState === "boss_victory_fight" || cutsceneState === "super_drag")) ? true : (Math.abs(this.vx) > 0.5 || Math.abs(this.vy) > 0.5);
+        if (isMoving) this.anim += (isCutscene ? 0.3 : Math.max(Math.abs(this.vx), Math.abs(this.vy)) * 0.04 + 0.05) * timeScale;
+        else this.anim = Math.sin(Date.now() * 0.003) * 0.1;
+        
+        const swing = isMoving ? Math.sin(this.anim) * 25 : this.anim * 10;
+
+        ctx.lineWidth = 16; ctx.strokeStyle = "#ff0000"; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(7, 15); ctx.lineTo(12 + swing/2, 45 + (isMoving ? swing : 0)); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-7, 15); ctx.lineTo(-12 - swing/2, 45 - (isMoving ? swing : 0)); ctx.stroke();
+        
+        ctx.fillStyle = "#ffff00";
+        ctx.fillRect(-22 - (isMoving && swing < 0 ? swing/2 : 0), 40 - (isMoving ? swing : 0), 24, 14); 
+        ctx.fillRect(2 + (isMoving && swing > 0 ? swing/2 : 0), 40 + (isMoving ? swing : 0), 24, 14);  
+
+        ctx.fillStyle = "#cc0000"; ctx.fillRect(-22, -40, 44, 60);
+        ctx.fillStyle = "#ffff00"; ctx.fillRect(-24, 15, 48, 8);
+        ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(0, -15, 12, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = "yellow"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-5, -20); ctx.lineTo(2, -15); ctx.lineTo(-2, -15); ctx.lineTo(5, -10); ctx.stroke();
+
+        ctx.lineWidth = 14; ctx.strokeStyle = "#ff0000";
+        if (this.punchTimer > 0) {
+            ctx.beginPath(); ctx.moveTo(15, -30); ctx.lineTo(48, -25); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(-15, -30); ctx.lineTo(-20, 0); ctx.stroke();
+        } else {
+            ctx.beginPath(); ctx.moveTo(-15, -30); ctx.lineTo(-28 - swing, 0 + swing); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(15, -30); ctx.lineTo(28 + swing, 0 - swing); ctx.stroke();
+        }
+
+        ctx.fillStyle = "#cc0000"; ctx.beginPath(); ctx.arc(0, -55, 22, 0, Math.PI*2); ctx.fill();
+
+        if (this.lookDir === "side") {
+            ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(6, -50, 14, -Math.PI/3, Math.PI/2); ctx.fill();
+            ctx.fillStyle = "white"; ctx.fillRect(8, -58, 8, 5); 
+            ctx.fillStyle = "yellow";
+            ctx.beginPath(); ctx.moveTo(-10, -55); ctx.lineTo(-28, -65); ctx.lineTo(-15, -48); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(10, -55); ctx.lineTo(25, -60); ctx.lineTo(12, -48); ctx.fill();
+        } 
+        else if (this.lookDir === "front") {
+            ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(0, -50, 15, 0, Math.PI); ctx.fill();
+            ctx.fillStyle = "white"; ctx.fillRect(-10, -58, 7, 5); ctx.fillRect(3, -58, 7, 5); 
+            ctx.fillStyle = "yellow";
+            ctx.beginPath(); ctx.moveTo(22, -55); ctx.lineTo(36, -65); ctx.lineTo(22, -45); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(-22, -55); ctx.lineTo(-36, -65); ctx.lineTo(-22, -45); ctx.fill();
+        } 
+        else if (this.lookDir === "back") {
+            ctx.fillStyle = "yellow"; 
+            ctx.beginPath(); ctx.moveTo(22, -55); ctx.lineTo(36, -65); ctx.lineTo(22, -45); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(-22, -55); ctx.lineTo(-36, -65); ctx.lineTo(-22, -45); ctx.fill();
+        }
+
+        ctx.restore();
+    }
+
+    update() {
+        if (this.punchTimer > 0) this.punchTimer -= timeScale;
+        if (isCutscene) return; 
+
+        if (this.dmgCooldown > 0) this.dmgCooldown -= timeScale;
+        
+        if (this.isDodgeJumping) {
+            this.dodgeTimer += timeScale;
+            let t = this.dodgeTimer / 30; 
+            if (t >= 1) {
+                this.isDodgeJumping = false;
+                this.dodgeYOffset = 0;
+            } else {
+                this.dodgeYOffset = -220 * 4 * t * (1 - t);
+                this.x += 12 * this.facing * timeScale; 
+            }
+        }
+
+        if (this.hp <= 0) {
+            isCutscene = true; cutsceneTimer = 0; cutsceneState = "running";
+            document.getElementById('game-dpad').style.display = 'none';
+            document.getElementById('game-actions').style.display = 'none';
+            enemies = []; document.getElementById('boss-ui').style.display = 'none';
+            
+            bossInstance = new ReverseFlash();
+            bossInstance.x = cameraX - 200;
+            bossInstance.y = this.y;
+            this.vx = 0; this.vy = 0;
+        }
+
+        let heartString = "";
+        let fullHearts = Math.ceil(this.hp);
+        for(let i=0; i<5; i++) {
+            if(i < Math.floor(this.hp)) heartString += "❤";
+            else if(i < fullHearts && this.hp % 1 !== 0) heartString += "💔";
+            else heartString += "•";
+        }
+        document.getElementById('hearts').innerText = heartString;
+        document.getElementById('kill-count').innerText = kills;
+
+        if (this.isTornado) {
+            this.tornadoTimer -= timeScale;
+            this.x += (Math.random() - 0.5) * 30;
+            if(Math.random() > 0.4) spawnRock(this.x, this.y);
+            if (this.tornadoTimer <= 0) { this.isTornado = false; this.runDistance = 0; }
+            
+            enemies.forEach((en) => {
+                if (Math.hypot(en.x - this.x, en.y - this.y) < 250 && en.state === "normal") { 
+                    en.triggerTornadoFly();
+                }
+            });
+
+            cars.forEach((car) => {
+                if (Math.hypot(car.x - this.x, car.y - this.y) < 250 && !car.isFlying) {
+                    car.isFlying = true;
+                    car.vy = -15;
+                    car.vx = (Math.random() - 0.5) * 15;
+                }
+            });
+
+            if (bossInstance && Math.hypot(bossInstance.x - this.x, bossInstance.y - this.y) < 300) {
+                bossInstance.hp -= 0.5 * timeScale;
+            }
+            cameraX = this.x - canvas.width / 3; 
+            return;
+        }
+
+        let speed = 15 * timeScale;
+        let moving = false;
+        let dx = 0; let dy = 0;
+
+        if (!this.isDodgeJumping) {
+            if(keys['btn-left'] || keys['ArrowLeft']) { dx = -1; this.vx = -speed; this.facing = -1; moving = true; }
+            if(keys['btn-right'] || keys['ArrowRight']) { dx = 1; this.vx = speed; this.facing = 1; moving = true; }
+            if(keys['btn-up'] || keys['ArrowUp']) { dy = -1; this.vy = -speed * 0.6; moving = true; }
+            if(keys['btn-down'] || keys['ArrowDown']) { dy = 1; this.vy = speed * 0.6; moving = true; }
+        }
+        
+        if (moving) {
+            if (dx !== 0) this.lookDir = "side";
+            else if (dy > 0) this.lookDir = "front";
+            else if (dy < 0) this.lookDir = "back";
+        }
+
+        this.x += this.vx; this.y += this.vy;
+        this.vx *= 0.8; this.vy *= 0.8;
+
+        if (this.y < horizonY + 50) this.y = horizonY + 50;
+        if (this.y > canvas.height - 50) this.y = canvas.height - 50;
+        if (this.x < 100) this.x = 100; 
+
+        cameraX = this.x - canvas.width / 3;
+
+        if (moving && (Math.abs(this.vx) > 1 || Math.abs(this.vy) > 1)) {
+            this.runDistance += timeScale;
+            if (this.runDistance > 300) this.runDistance = 300;
+            
+            let emitX = this.x;
+            let emitY = this.y - 35;
+            let targetXOffset = 0;
+            let targetYOffset = 0;
+
+            if (this.lookDir === "side") {
+                targetXOffset = -180 * this.facing;
+                targetYOffset = (Math.random() - 0.5) * 60;
+            } else if (this.lookDir === "front") {
+                targetXOffset = (Math.random() - 0.5) * 60;
+                targetYOffset = -150;
+            } else if (this.lookDir === "back") {
+                targetXOffset = (Math.random() - 0.5) * 60;
+                targetYOffset = 150;
+            }
+
+            trails.push({
+                x: emitX, y: emitY, 
+                targetX: emitX + targetXOffset, targetY: emitY + targetYOffset,
+                life: 1.0, thickness: 9 + Math.random() * 12, 
+                color: Math.random() > 0.3 ? "#ffff00" : "#00ffff"
+            });
+
+            trails.push({
+                x: emitX, y: emitY + 10,
+                targetX: emitX + (targetXOffset * 0.7), targetY: emitY + (targetYOffset * 0.7),
+                life: 0.8, thickness: 6,
+                color: "#ff0033"
+            });
+        }
+
+        const torBtn = document.getElementById('btn-tornado');
+        if (this.runDistance >= 200) {
+            torBtn.style.opacity = "1"; torBtn.style.background = "rgba(200, 0, 255, 0.7)";
+        } else {
+            torBtn.style.opacity = "0.4"; torBtn.style.background = "rgba(200, 0, 255, 0.2)";
+        }
+        document.getElementById('tornado-fill').style.width = (this.runDistance / 300 * 100) + "%";
+    }
+
+    takeDamage(amount) {
+        if (this.dmgCooldown <= 0 && !this.isTornado && !isCutscene && !this.isDodgeJumping) {
+            this.hp -= amount; this.dmgCooldown = 40;
+        }
+    }
+
+    triggerCarDodge(carX) {
+        if (!this.isDodgeJumping && !this.isTornado) {
+            this.isDodgeJumping = true;
+            this.dodgeTimer = 0;
+            this.dmgCooldown = 45; 
+            this.facing = this.x < carX ? 1 : -1;
+        }
+    }
+
+    punch() {
+        this.punchTimer = 12; 
+        
+        enemies.forEach((en) => {
+            let distX = Math.abs(this.x - en.x); 
+            let distY = Math.abs(this.y - en.y);
+            if(distX < 130 && distY < 65 && en.state === "normal") {
+                en.triggerPunchFly(this.facing);
+            }
+        });
+
+        if (bossInstance && !isCutscene) {
+            let distX = Math.abs(this.x - bossInstance.x); 
+            let distY = Math.abs(this.y - bossInstance.y);
+            if(distX < 130 && distY < 60) {
+                spawnRock(bossInstance.x, bossInstance.y); 
+                bossInstance.hp -= 2;
+            }
+        }
+    }
+
+    shootLightning() {
+        if(isCutscene || this.isDodgeJumping) return;
+        projectiles.push({ x: this.x + (30 * this.facing), y: this.y - 30, vx: 25 * this.facing, life: 50 });
+    }
+
+    triggerTornado() {
+        if (this.runDistance >= 200 && !isCutscene && !this.isDodgeJumping) { this.isTornado = true; this.tornadoTimer = 150; }
+    }
+}
+
+class Enemy {
+    constructor() {
+        this.x = cameraX + (Math.random() > 0.5 ? canvas.width + 150 : -150);
+        this.y = horizonY + 50 + Math.random() * (roadHeight - 100);
+        this.speed = 3.5;
+        this.type = Math.random() < 0.20 ? "pistol" : "baseball"; 
+        
+        this.state = "normal"; 
+        this.stateTimer = 0;
+        this.vx = 0; this.vy = 0; 
+        this.rot = 0; 
+        this.alpha = 1.0;
+    }
+
+    triggerPunchFly(dir) {
+        if (this.state !== "normal") return;
+        this.state = "hit_punch";
+        this.stateTimer = 0;
+        this.vx = dir * 20; 
+        this.vy = -14;      
+        kills++;
+    }
+
+    triggerTornadoFly() {
+        if (this.state !== "normal") return;
+        this.state = "hit_tornado";
+        this.stateTimer = 0;
+        this.vx = (Math.random() - 0.5) * 12;
+        this.vy = -22; 
+        kills++;
+    }
+
+    draw() {
+        ctx.save();
+        const scale = 1.2 + ((this.y - horizonY) / roadHeight) * 0.8;
+        
+        ctx.translate(this.x, this.y); 
+        ctx.scale(scale, scale);
+        ctx.rotate(this.rot);
+        ctx.globalAlpha = this.alpha;
+        
+        ctx.fillStyle = this.type === "pistol" ? "#1a3a1a" : "#2b2b2b"; 
+        ctx.fillRect(-20, -40, 40, 60);
+        ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(0, -55, 18, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "red"; ctx.fillRect(-8, -60, 4, 4); ctx.fillRect(4, -60, 4, 4);
+        
+        ctx.lineWidth = 5;
+        if (this.type === "baseball") {
+            ctx.strokeStyle = "#d2b48c"; ctx.beginPath(); ctx.moveTo(15, -10); ctx.lineTo(35, -35); ctx.stroke(); 
+        } else if (this.type === "pistol") {
+            ctx.strokeStyle = "#555"; ctx.beginPath(); ctx.moveTo(15, -15); ctx.lineTo(30, -15); ctx.lineTo(30, -5); ctx.stroke(); 
+        }
+        ctx.restore();
+    }
+
+    update() {
+        this.stateTimer += timeScale;
+        
+        if (this.state === "normal") {
+            let angle = Math.atan2(flash.y - this.y, flash.x - this.x);
+            this.x += Math.cos(angle) * this.speed * timeScale;
+            this.y += Math.sin(angle) * this.speed * 0.5 * timeScale;
+            
+            if (Math.abs(this.x - flash.x) < 55 && Math.abs(this.y - flash.y) < 25) {
+                flash.takeDamage(0.5); 
+            }
+        } 
+        else if (this.state === "hit_punch" || this.state === "hit_tornado") {
+            this.x += this.vx * timeScale;
+            this.y += this.vy * timeScale;
+            this.vy += 0.8 * timeScale; 
+            this.rot += 0.15 * Math.sign(this.vx) * timeScale;
+            
+            if (this.y > canvas.height + 100) {
+                this.alpha -= 0.1;
+            }
+        }
+    }
+}
+
+class ReverseFlash {
+    constructor() {
+        this.x = cameraX + canvas.width + 150;
+        this.y = horizonY + roadHeight / 2;
+        this.hp = 60.0; this.maxHp = 60.0;
+        this.speed = 10; this.anim = 0; this.facing = -1;
+        this.unmasked = false; 
+        this.shakeOffset = 0; 
+    }
+    draw() {
+        ctx.save();
+        const scale = 1.2 + ((this.y - horizonY) / roadHeight) * 0.8;
+        ctx.translate(this.x + this.shakeOffset, this.y); ctx.scale(scale * this.facing, scale);
+
+        ctx.globalAlpha = bossAlpha;
+
+        if (this.rot) ctx.rotate(this.rot);
+
+        this.anim += 0.2; 
+        const swing = Math.sin(this.anim) * 20;
+
+        ctx.lineWidth = 14; ctx.strokeStyle = "#ffff00"; 
+        ctx.beginPath(); ctx.moveTo(5, 20); ctx.lineTo(10 + swing/2, 45); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-5, 20); ctx.lineTo(-10 - swing/2, 45); ctx.stroke();
+        
+        ctx.fillStyle = "#ffff00"; ctx.fillRect(-20, -40, 40, 60); 
+        ctx.fillStyle = "black"; ctx.beginPath(); ctx.arc(0, -15, 12, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = "red"; ctx.lineWidth = 2; 
+        ctx.beginPath(); ctx.moveTo(5, -20); ctx.lineTo(-2, -15); ctx.lineTo(2, -15); ctx.lineTo(-5, -10); ctx.stroke();
+
+        ctx.lineWidth = 12; ctx.strokeStyle = "#ffff00";
+        ctx.beginPath(); ctx.moveTo(-15, -30); ctx.lineTo(-25 - swing, 0 + swing); ctx.stroke(); // FEHLER BEHOBEN: Hier fehlte ctx. vor stroke()
+        ctx.beginPath(); ctx.moveTo(15, -30); ctx.lineTo(25 + swing, 0 - swing); ctx.stroke();
+
+        if (this.unmasked) {
+            ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(0, -55, 22, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "red"; ctx.fillRect(-8, -60, 4, 4); ctx.fillRect(4, -60, 4, 4); 
+            ctx.fillStyle = "brown"; ctx.fillRect(-15, -72, 30, 8); 
+        } else {
+            ctx.fillStyle = "#ffff00"; ctx.beginPath(); ctx.arc(0, -55, 22, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(0, -50, 15, 0.2, Math.PI-0.2); ctx.fill();
+            ctx.fillStyle = "red"; ctx.fillRect(-10, -62, 6, 5); ctx.fillRect(4, -62, 6, 5); 
+        }
+        ctx.restore();
+    }
+    update() {
+        if (isCutscene) return;
+        this.facing = flash.x > this.x ? 1 : -1;
+        
+        if (Math.random() > 0.4) {
+            trails.push({ x: this.x, y: this.y - 30, targetX: this.x + (Math.random()-0.5)*120, targetY: this.y - 30, life: 0.8, thickness: 5, color: "red" });
+        }
+
+        let angle = Math.atan2(flash.y - this.y, flash.x - this.x);
+        this.x += Math.cos(angle) * this.speed * timeScale;
+        this.y += Math.sin(angle) * this.speed * 0.4 * timeScale;
+
+        if (Math.abs(this.x - flash.x) < 60 && Math.abs(this.y - flash.y) < 30) {
+            flash.takeDamage(1.0); 
+        }
+
+        document.getElementById('boss-fill').style.width = (this.hp / this.maxHp * 100) + "%";
+
+        if(this.hp <= 0) {
+            isCutscene = true;
+            cutsceneTimer = 0;
+            cutsceneState = "boss_victory_fight";
+            document.getElementById('game-dpad').style.display = 'none';
+            document.getElementById('game-actions').style.display = 'none';
+        }
+    }
+}
+
+class Car {
+    constructor() {
+        this.x = cameraX + canvas.width + 400; 
+        this.y = horizonY + 60 + Math.random() * (roadHeight - 150);
+        this.w = 200; this.h = 85; 
+        this.speed = -(10 + Math.random() * 6); 
+        this.color = Math.random() > 0.5 ? "#ffff00" : "#0055ff";
+    }
+    draw() {
+        ctx.save();
+        const scale = 1.1 + ((this.y - horizonY) / roadHeight) * 0.7;
+        ctx.translate(this.x, this.y); ctx.scale(scale, scale);
+        ctx.fillStyle = this.color; ctx.fillRect(0, 0, this.w, this.h);
+        ctx.fillStyle = "#000"; ctx.fillRect(30, this.h - 5, 40, 15); ctx.fillRect(this.w - 70, this.h - 5, 40, 15);
+        ctx.restore();
+    }
+    update() {
+        this.x += this.speed * timeScale;
+        if (Math.abs((this.x + this.w/2) - flash.x) < 100 && Math.abs(this.y - flash.y) < 40 && !flash.isDodgeJumping) {
+            flash.takeDamage(1.0); flash.triggerCarDodge(this.x); 
+        }
+    }
+}
+
+function spawnRock(x, y) {
+    for(let i=0; i<4; i++) {
+        rocks.push({ x: x, y: y, vx: (Math.random() - 0.5) * 12, vy: -Math.random() * 15, grav: 0.8, size: 8 + Math.random()*12 });
+    }
+}
+
+function drawPrisonEnvironment() {
+    ctx.fillStyle = "#15171e";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    ctx.strokeStyle = "#0e1014";
+    ctx.lineWidth = 4;
+    for(let i = 0; i < canvas.width; i += 200) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+    }
+    for(let j = 0; j < canvas.height; j += 150) {
+        ctx.beginPath(); ctx.moveTo(0, j); ctx.lineTo(canvas.width, j); ctx.stroke();
+    }
+
+    let pulse = Math.abs(Math.sin(Date.now() * 0.002));
+    ctx.fillStyle = `rgba(255, 0, 0, ${pulse * 0.15})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = "#2d323f";
+    ctx.lineWidth = 15;
+    let cellLeft = canvas.width / 2 - 150;
+    let cellRight = canvas.width / 2 + 150;
+
+    ctx.fillStyle = "#0a0c10";
+    ctx.fillRect(cellLeft, 100, 300, canvas.height - 200);
+    ctx.strokeRect(cellLeft, 100, 300, canvas.height - 200);
+
+    ctx.strokeStyle = "#4f586e";
+    ctx.lineWidth = 8;
+    for (let x = cellLeft + 25; x < cellRight; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 100);
+        ctx.lineTo(x, canvas.height - 100);
+        ctx.stroke();
+    }
+}
+
+const flash = new Flash();
+let gameStartTime = Date.now();
+
+function handleCutscene() {
+    cutsceneTimer++;
+    
+    if (cutsceneState === "running") {
+        if (bossInstance) {
+            bossInstance.facing = 1; 
+            let targetX = flash.x - 65; let targetY = flash.y - 15;
+            bossInstance.x += (targetX - bossInstance.x) * 0.12;
+            bossInstance.y += (targetY - bossInstance.y) * 0.12;
+            if (Math.abs(bossInstance.x - targetX) < 25) { cutsceneState = "collapsed"; cutsceneTimer = 0; }
+        }
+    } 
+    else if (cutsceneState === "collapsed") {
+        if (cutsceneTimer % 3 === 0) spawnRock(flash.x, flash.y - 5);
+        if (cutsceneTimer > 120) { cutsceneState = "gameover"; document.getElementById('gameover-screen').style.display = 'flex'; }
+    }
+    else if (cutsceneState === "boss_victory_fight") {
+        flash.lookDir = "side";
+        
+        if (cutsceneTimer < 90) {
+            if (cutsceneTimer % 8 === 0) {
+                flash.x = bossInstance.x + (Math.random() > 0.5 ? 80 : -80);
+                flash.y = bossInstance.y + (Math.random() - 0.5) * 30;
+                flash.facing = flash.x < bossInstance.x ? 1 : -1;
+                flash.punch();
+                spawnRock(bossInstance.x, bossInstance.y);
+                trails.push({ x: flash.x, y: flash.y - 30, targetX: bossInstance.x, targetY: bossInstance.y - 30, life: 1.0, thickness: 15, color: "#ffff00" });
+            }
+        } 
+        else if (cutsceneTimer === 90) {
+            bossInstance.vx = 0;
+            bossInstance.vy = -25; 
+        } 
+        else if (cutsceneTimer > 90 && cutsceneTimer < 150) {
+            bossInstance.y += bossInstance.vy;
+            flash.x = bossInstance.x - 40;
+            flash.y = bossInstance.y + 120; 
+            cameraYOffset = -bossInstance.y + 300; 
+            
+            if(cutsceneTimer % 5 === 0) {
+                trails.push({ x: flash.x, y: flash.y, targetX: flash.x, targetY: flash.y + 200, life: 0.8, thickness: 12, color: "#ff0033" });
+            }
+        } 
+        else if (cutsceneTimer === 150) {
+            bossInstance.vy = 35; 
+            flash.vy = 5;
+        } 
+        else if (cutsceneTimer > 150 && cutsceneTimer < 190) {
+            bossInstance.y += bossInstance.vy;
+            cameraYOffset = -bossInstance.y + 300;
+            if (bossInstance.y >= horizonY + roadHeight / 2) {
+                bossInstance.y = horizonY + roadHeight / 2;
+                cameraYOffset = 0; 
+                spawnRock(bossInstance.x, bossInstance.y);
+                cutsceneTimer = 191; 
+            }
+        } 
+        else if (cutsceneTimer >= 191 && cutsceneTimer < 210) {
+            cameraYOffset = 0;
+            bossInstance.rot = Math.PI / 2; 
+            flash.y = bossInstance.y;
+            flash.x = bossInstance.x - 100;
+        }
+        else if (cutsceneTimer === 210) {
+            cutsceneState = "super_drag";
+            cutsceneTimer = 0;
+        }
+    }
+    else if (cutsceneState === "super_drag") {
+        flash.x += 50; 
+        flash.facing = 1;
+        
+        bossInstance.x = flash.x - 70;
+        bossInstance.y = flash.y;
+
+        if(Math.random() > 0.1) {
+            trails.push({ x: bossInstance.x, y: bossInstance.y - 20, targetX: bossInstance.x - 500, targetY: bossInstance.y - 20, life: 1.2, thickness: 35, color: "#ffff00" });
+        }
+
+        cameraX = flash.x - canvas.width / 4;
+
+        if (cutsceneTimer > 60) {
+            environment = "prison"; 
+            cameraX = 0; cameraYOffset = 0;
+            
+            bossInstance.x = canvas.width / 2; 
+            bossInstance.y = canvas.height - 250;
+            bossInstance.rot = 0; 
+            bossInstance.unmasked = true; 
+            bossInstance.facing = -1; 
+
+            flash.x = canvas.width / 2 - 180; 
+            flash.y = canvas.height - 250;
+            flash.facing = 1;
+
+            cutsceneState = "prison_dialog";
+            cutsceneTimer = 0;
+            
+            document.getElementById('dialog-box').style.display = 'block';
+        }
+    }
+    else if (cutsceneState === "prison_dialog") {
+        if (cutsceneTimer === 180) {
+            document.getElementById('dialog-box').style.display = 'none';
+            cutsceneState = "boss_phasing";
+            cutsceneTimer = 0;
+        }
+    }
+    else if (cutsceneState === "boss_phasing") {
+        bossInstance.shakeOffset = (Math.random() - 0.5) * 25;
+        
+        if (cutsceneTimer % 2 === 0) {
+            trails.push({ x: bossInstance.x, y: bossInstance.y - 30, targetX: bossInstance.x + (Math.random()-0.5)*50, targetY: bossInstance.y - 30, life: 0.5, thickness: 10, color: "red" });
+        }
+
+        if (cutsceneTimer > 70) {
+            cutsceneState = "dust_explosion";
+            cutsceneTimer = 0;
+            bossInstance.shakeOffset = 0;
+            
+            for(let i=0; i<50; i++) {
+                dustParticles.push({
+                    x: bossInstance.x + (Math.random()-0.5)*60,
+                    y: bossInstance.y + (Math.random()-0.5)*80,
+                    vx: (Math.random()-0.5)*12,
+                    vy: (Math.random()-0.5)*12,
+                    alpha: 1.0,
+                    size: 10 + Math.random()*15
+                });
+            }
+        }
+    }
+    else if (cutsceneState === "dust_explosion") {
+        bossAlpha = 0.0; 
+
+        dustParticles.forEach((p, index) => {
+            p.x += p.vx; p.y += p.vy; p.alpha -= 0.02;
+            if(p.alpha <= 0) dustParticles.splice(index, 1);
+        });
+
+        if (cutsceneTimer > 120) {
+            cutsceneState = "victory_screen";
+            document.getElementById('gameover-title').innerText = "SIEG FÜR THE FLASH!";
+            document.getElementById('gameover-title').style.color = "yellow";
+            document.getElementById('gameover-desc').innerText = "Reverse Flash hat sich durch die Wand gefast... aber Central City feiert dich als Held!";
+            document.getElementById('gameover-screen').style.display = 'flex';
+        }
+    }
+}
+
+function resetGame() {
+    document.getElementById('gameover-screen').style.display = 'none';
+    document.getElementById('dialog-box').style.display = 'none';
+    isCutscene = false; cutsceneState = "running"; cameraYOffset = 0;
+    environment = "street";
+    flash.hp = 5.0; flash.runDistance = 0; kills = 0; cameraX = 0;
+    bossSpawned = false; bossInstance = null; document.getElementById('boss-ui').style.display = 'none';
+    flash.x = 300; flash.y = horizonY + roadHeight / 2; flash.facing = 1; flash.lookDir = "front";
+    flash.isDodgeJumping = false; flash.dodgeYOffset = 0;
+    bossAlpha = 1.0; dustParticles = [];
+    enemies = []; cars = []; projectiles.length = 0; enemyProjectiles.length = 0; rocks.length = 0;
+    gameStartTime = Date.now();
+    document.getElementById('game-dpad').style.display = 'grid';
+    document.getElementById('game-actions').style.display = 'grid';
+}
+
+document.getElementById('restart-btn').addEventListener('click', resetGame);
+
+function loop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (environment === "street") {
+        ctx.fillStyle = "#050515"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        ctx.save();
+        ctx.translate(0, cameraYOffset);
+
+        ctx.save();
+        ctx.translate(-(cameraX * 0.2) % 300, 0);
+        buildings.forEach(b => { ctx.fillStyle = b.color; ctx.fillRect(b.x, horizonY - b.h, b.w, b.h); });
+        ctx.restore();
+
+        ctx.fillStyle = "#1e1e24"; ctx.fillRect(0, horizonY, canvas.width, roadHeight + 1000); 
+        ctx.strokeStyle = "#33333d"; ctx.lineWidth = 5;
+        
+        ctx.save();
+        ctx.translate(-cameraX, 0);
+        let startLineX = Math.floor(cameraX / 200) * 200 - 200;
+        for(let i = startLineX; i < startLineX + canvas.width + 600; i += 150) {
+            ctx.beginPath(); ctx.moveTo(i, horizonY); ctx.lineTo(i - 200, canvas.height + 1000); ctx.stroke();
+        }
+        ctx.restore();
+
+        if (!isCutscene) {
+            let activeEnemies = enemies.filter(en => en.state === "normal").length;
+            let totalNeeded = MAX_ENEMIES - kills;
+
+            if (totalNeeded > 0 && activeEnemies < Math.min(5, totalNeeded) && Math.random() < 0.02 && !bossSpawned) {
+                enemies.push(new Enemy());
+            }
+
+            if (kills >= MAX_ENEMIES && !bossSpawned) {
+                bossSpawned = true; 
+                bossInstance = new ReverseFlash(); 
+                enemies = [];
+                document.getElementById('boss-ui').style.display = 'block';
+            }
+
+            if (!bossSpawned) {
+                if(cars.length < 2 && Math.random() < 0.008 && (Date.now() - gameStartTime > 2000)) cars.push(new Car());
+            }
+        } else {
+            handleCutscene();
+        }
+
+        ctx.save(); 
+        ctx.translate(-cameraX, 0);
+
+        renderGameObjects();
+
+        ctx.restore(); 
+        ctx.restore(); 
+    } 
+    else if (environment === "prison") {
+        drawPrisonEnvironment();
+        handleCutscene();
+        renderGameObjects();
+    }
+
+    flash.update();
+    requestAnimationFrame(loop);
+}
+
+function renderGameObjects() {
+    dustParticles.forEach((p) => {
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = "rgba(160, 150, 140, 0.7)";
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+    });
+
+    trails.forEach((t, i) => {
+        ctx.save(); 
+        ctx.globalAlpha = t.life; ctx.shadowColor = t.color; ctx.shadowBlur = 20; 
+        ctx.strokeStyle = t.color; ctx.lineWidth = t.thickness * t.life; 
+        ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(t.targetX, t.targetY); ctx.stroke();
+        ctx.restore(); 
+        t.life -= 0.06; if(t.life <= 0) trails.splice(i, 1);
+    });
+
+    if(environment === "street") {
+        projectiles.forEach((p, i) => {
+            p.x += p.vx * timeScale;
+            ctx.strokeStyle = "cyan"; ctx.lineWidth = 5; ctx.shadowBlur = 10; ctx.shadowColor = "cyan";
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 35 * Math.sign(p.vx), p.y); ctx.stroke();
+            
+            enemies.forEach((en) => {
+                if (en.state === "normal" && Math.abs(p.x - en.x) < 50 && Math.abs(p.y - (en.y-30)) < 50) {
+                    en.triggerPunchFly(Math.sign(p.vx)); projectiles.splice(i, 1);
+                }
+            });
+
+            if (bossInstance && Math.abs(p.x - bossInstance.x) < 50 && Math.abs(p.y - (bossInstance.y-30)) < 50) {
+                spawnRock(bossInstance.x, bossInstance.y); bossInstance.hp -= 3; projectiles.splice(i, 1);
+            }
+            p.life -= timeScale; if(p.life <= 0) projectiles.splice(i, 1);
+        });
+
+        rocks.forEach((r, i) => {
+            r.x += r.vx * timeScale; r.y += r.vy * timeScale; r.vy += r.grav * timeScale;
+            ctx.fillStyle = "#666"; ctx.fillRect(r.x, r.y, r.size, r.size);
+            if(r.y > canvas.height + 1000) rocks.splice(i, 1);
+        });
+
+        for(let i = cars.length - 1; i >= 0; i--) {
+            if(!isCutscene) cars[i].update(); cars[i].draw();
+            if(cars[i].x < cameraX - 300) cars.splice(i, 1);
+        }
+    }
+
+    let renderQueue = [];
+    if(bossInstance) renderQueue.push(bossInstance);
+    renderQueue.push(flash);
+    enemies.forEach(en => { en.update(); renderQueue.push(en); });
+
+    renderQueue.sort((a, b) => a.y - b.y);
+    renderQueue.forEach(obj => {
+        if(obj instanceof ReverseFlash && !isCutscene) obj.update();
+        obj.draw();
+    });
+}
+
+const setupBtn = (id) => {
+    const el = document.getElementById(id); if(!el) return;
+    el.addEventListener('touchstart', (e) => {
+        e.preventDefault(); if(isCutscene) return;
+        if(id === 'btn-slomo') {
+            slomoActive = !slomoActive; timeScale = slomoActive ? 0.25 : 1.0;
+            el.innerHTML = slomoActive ? "SLOMO:<br>AN" : "SLOMO:<br>AUS"; el.style.borderColor = slomoActive ? "cyan" : "#f00";
+        } else if(id === 'btn-attack') { flash.punch(); } 
+        else if(id === 'btn-shoot') { flash.shootLightning(); } 
+        else if(id === 'btn-tornado') { flash.triggerTornado(); } 
+        else { keys[id] = true; }
+    });
+    el.addEventListener('touchend', () => { if(id !== 'btn-slomo') keys[id] = false; });
+};
+
+['btn-up', 'btn-left', 'btn-right', 'btn-down', 'btn-slomo', 'btn-attack', 'btn-shoot', 'btn-tornado'].forEach(setupBtn);
+
+window.onkeydown = (e) => {
+    if(isCutscene) return;
+    if(e.code === 'KeyA' || e.code === 'ArrowLeft') keys['btn-left'] = true;
+    if(e.code === 'KeyD' || e.code === 'ArrowRight') keys['btn-right'] = true;
+    if(e.code === 'KeyW' || e.code === 'ArrowUp') keys['btn-up'] = true;
+    if(e.code === 'KeyS' || e.code === 'ArrowDown') keys['btn-down'] = true;
+    if(e.code === 'KeyF') flash.punch();
+    if(e.code === 'KeyG') flash.shootLightning();
+    if(e.code === 'KeyT') flash.triggerTornado();
+};
+window.onkeyup = (e) => {
+    if(e.code === 'KeyA' || e.code === 'ArrowLeft') keys['btn-left'] = false;
+    if(e.code === 'KeyD' || e.code === 'ArrowRight') keys['btn-right'] = false;
+    if(e.code === 'KeyW' || e.code === 'ArrowUp') keys['btn-up'] = false;
+    if(e.code === 'KeyS' || e.code === 'ArrowDown') keys['btn-down'] = false;
+};
+
+loop();
+</script>
+</body>
+</html>
